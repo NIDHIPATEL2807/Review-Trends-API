@@ -106,7 +106,7 @@ app/
   routers/reviews.py The two endpoints
 alembic/             Migrations (0001 initial)
 seed.py              Sample data generator
-docker-compose.yml   Postgres + Redis for local dev
+tests/               pytest suite for the tricky rules
 ```
 
 ---
@@ -124,10 +124,6 @@ create the database:
 ```
 Point `DATABASE_URL` / `REDIS_URL` in your `.env` at your local instances
 (defaults assume `localhost:5432` and `localhost:6379`).
-
-> **Docker is optional and for later** — once the local flow works you can instead
-> run `docker compose up -d` to get Postgres + Redis in containers. Don't start
-> with Docker; get the normal local path working first.
 
 ### 2. Create and activate a virtual environment
 ```powershell
@@ -226,8 +222,7 @@ Pass `next_cursor` back as `?cursor=...` to fetch the next page; it's `null` on 
   actually running and listening on `localhost:6379`.
 - **Running Redis via WSL on Windows:** WSL shuts its VM down shortly after it goes
   idle, which kills Redis mid-session. Keep one terminal open running
-  `wsl -d Ubuntu -- sleep infinity` to pin the VM alive while you work, or run
-  Redis via Docker instead.
+  `wsl -d Ubuntu -- sleep infinity` to pin the VM alive while you work.
 - **Postgres auth error on `alembic upgrade head`** — the password in `DATABASE_URL`
   doesn't match your Postgres user. Fix it in `.env`.
 
