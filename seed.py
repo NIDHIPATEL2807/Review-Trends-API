@@ -21,7 +21,7 @@ Run:  python seed.py
 import random
 from datetime import datetime, timedelta
 
-from sqlalchemy import text
+from sqlalchemy import text as sa_text
 
 from app.database import SessionLocal, engine, Base
 from app.models import Category, ReviewHistory
@@ -94,7 +94,7 @@ def run() -> None:
         # the auto-increment counters so categories always get ids 1, 2, 3...
         # (CASCADE clears the dependent review_history rows too).
         db.execute(
-            text("TRUNCATE category, review_history, access_log RESTART IDENTITY CASCADE")
+            sa_text("TRUNCATE category, review_history, access_log RESTART IDENTITY CASCADE")
         )
         db.commit()
 

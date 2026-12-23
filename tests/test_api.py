@@ -42,6 +42,11 @@ def test_reviews_endpoint_returns_items_and_cursor(client, db_session):
     }
 
 
+def test_unknown_category_returns_404(client):
+    resp = client.get("/reviews/?category_id=9999")
+    assert resp.status_code == 404
+
+
 def test_invalid_cursor_returns_400(client, db_session):
     make_category(db_session, 1, "Alpha")
     # "YWJj" is valid base64 ("abc") but has no "<created_at>|<id>" structure,

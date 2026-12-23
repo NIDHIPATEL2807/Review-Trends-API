@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app import crud
 from app.database import get_db
+from app.models import Category
 from app.llm import infer_tone_sentiment
 from app.schemas import CategoryTrend, ReviewOut, ReviewPage
 from app.tasks import log_access
@@ -30,6 +31,9 @@ def reviews_by_category(
     db: Session = Depends(get_db),
 ) -> ReviewPage:
     """All latest-version reviews for a category, newest first, 15 per page."""
+    if db.get(Category, category_id) is None:
+        raise HTTPException(status_code=404, detail="Category not found")
+
     try:
         reviews, next_cursor = crud.get_reviews_by_category(
             db, category_id=category_id, cursor=cursor
