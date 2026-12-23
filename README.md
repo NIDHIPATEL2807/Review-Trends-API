@@ -157,6 +157,10 @@ alembic upgrade head
 ```powershell
 python seed.py
 ```
+This is **reproducible** (fixed random seed) and resets the tables with
+`TRUNCATE ... RESTART IDENTITY`, so category ids always start at 1. It also plants
+deliberate edge cases in category 1 (`rev-flip`, `rev-tie`, `rev-min`, `rev-max`,
+`rev-unicode`) and leaves one category ("Live Events") empty on purpose.
 
 ### 7. Start the Celery worker (new terminal, venv activated)
 ```powershell
@@ -229,6 +233,34 @@ Pass `next_cursor` back as `?cursor=...` to fetch the next page; it's `null` on 
 
 ---
 
+## Running the Tests
+
+The project ships with a `pytest` suite that proves the tricky rules. Tests run
+against an in-memory SQLite database and stub out Redis and the LLM, so **you do
+not need Postgres, Redis, or an API key to run them** — they're fast and offline.
+
+```powershell
+# venv activated
+pip install -r requirements.txt   # if you haven't already (pytest is included)
+pytest
+```
+
+What's covered:
+
+| Test | Proves |
+|------|--------|
+| `test_latest_version_wins` | Only the newest version of a `review_id` is used |
+| `test_tie_breaker_same_created_at` | Equal `created_at` → larger `id` (newer) wins |
+| `test_latest_version_category_move` | A moved review leaves its old category |
+| `test_trends_orders_by_avg_desc_top5_and_excludes_empty` | Top 5 by avg stars; empty categories excluded |
+| `test_total_reviews_counts_distinct_not_history_rows` | `total_reviews` counts reviews, not edits |
+| `test_pagination_page_size_and_cursor` | 15/page, keyset cursor, `null` on last page, no overlap |
+| `test_cursor_roundtrip_and_invalid` | Cursor encodes/decodes; garbage is rejected |
+| `test_stars_check_constraint` | The DB rejects stars outside 1–10 |
+| `test_*` (API) | Endpoint shapes, `400` on bad cursor, LLM fills nulls & persists, existing moods not overwritten |
+
+---
+
 ## How the Requirements Map to the Code
 
 | Requirement | Where |
@@ -240,6 +272,7 @@ Pass `next_cursor` back as `?cursor=...` to fetch the next page; it's `null` on 
 | LLM tone/sentiment when null | [app/llm.py](app/llm.py) + router |
 | Async access log (Celery+Redis) | [app/tasks.py](app/tasks.py), `.delay()` in router |
 | FastAPI / SQLAlchemy / Alembic | throughout + [alembic/](alembic/) |
+| Tests for the tricky rules | [tests/](tests/) |
 
 ---
 
