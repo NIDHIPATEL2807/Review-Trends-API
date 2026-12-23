@@ -2,6 +2,8 @@
 
 A backend service built with **FastAPI**, **Celery**, **SQLAlchemy + Alembic**, and **Redis** that manages reviews with edit history, categories, and async access logging.
 
+> 🎬 **Demo video:** [Watch on YouTube](https://youtu.be/-KuXdM2GKac)
+
 ---
 
 ## What is this?
@@ -176,20 +178,45 @@ Open the interactive docs at **http://localhost:8000/docs**.
 
 ## Trying the Endpoints
 
-```powershell
-# Top 5 categories by average stars (writes an access log asynchronously)
-curl http://localhost:8000/reviews/trends
+The easiest way to explore is the **interactive Swagger UI** — open it in your
+browser once the API is running:
 
-# First page of reviews for category 1 (page size 15)
-curl "http://localhost:8000/reviews/?category_id=1"
-
-# Next page — copy next_cursor from the previous response
-curl "http://localhost:8000/reviews/?category_id=1&cursor=<NEXT_CURSOR>"
+```
+http://localhost:8000/docs
 ```
 
-To confirm the access logging is truly async, hit an endpoint and then look at
-the `access_log` table — the row appears a moment *after* the response returns,
-written by the Celery worker, not the request.
+It lists both endpoints, lets you fill in parameters, and shows the full response —
+no curl needed.
+
+### Sample curl commands (run these directly)
+
+```powershell
+# 1. Top 5 categories by average stars
+curl http://localhost:8000/reviews/trends
+```
+
+```powershell
+# 2. Reviews for category 1 — page 1 (returns 15 items + a next_cursor)
+curl "http://localhost:8000/reviews/?category_id=1"
+```
+
+```powershell
+# 3. Unknown category — returns 404
+curl "http://localhost:8000/reviews/?category_id=9999"
+```
+
+**Page 2 (cursor pagination):**
+Copy the `next_cursor` value from command 2's response, then paste it below:
+```powershell
+# Replace <PASTE_CURSOR_HERE> with the next_cursor from command 2
+curl "http://localhost:8000/reviews/?category_id=1&cursor=<PASTE_CURSOR_HERE>"
+```
+> In Swagger UI (`/docs`), go to `GET /reviews/` → click **Try it out** →
+> fill in `category_id=1` and paste the cursor into the `cursor` field.
+
+To confirm async logging: after any request, the Celery worker terminal prints
+`Task app.tasks.log_access ... succeeded` — that happens *after* the HTTP
+response is already returned, proving the log is written out of band.
 
 ### Example response — `GET /reviews/trends`
 ```json
