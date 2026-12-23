@@ -163,6 +163,7 @@ python seed.py
 celery -A app.celery_app worker --loglevel=info --pool=solo
 ```
 > `--pool=solo` is used on Windows (the default prefork pool doesn't work there).
+> On macOS/Linux you can drop `--pool=solo`.
 
 ### 8. Start the API (another terminal, venv activated)
 ```powershell
@@ -190,6 +191,42 @@ To confirm the access logging is truly async, hit an endpoint and then look at
 the `access_log` table — the row appears a moment *after* the response returns,
 written by the Celery worker, not the request.
 
+### Example response — `GET /reviews/trends`
+```json
+[
+  {"id": 6, "name": "Downloads", "description": "Offline viewing experience",
+   "average_stars": 6.0, "total_reviews": 5},
+  {"id": 3, "name": "User Interface", "description": "App navigation and discovery experience",
+   "average_stars": 5.6, "total_reviews": 5}
+]
+```
+
+### Example response — `GET /reviews/?category_id=1`
+```json
+{
+  "items": [
+    {"id": 28, "text": "Buffering constantly even on fast wifi, frustrating.",
+     "stars": 4, "review_id": "rev-0015", "created_at": "2026-01-16T18:00:00",
+     "tone": "frustrated", "sentiment": "negative", "category_id": 1}
+  ],
+  "next_cursor": "MjAyNi0wMS0wN1QxODowMDowMHwxMA=="
+}
+```
+Pass `next_cursor` back as `?cursor=...` to fetch the next page; it's `null` on the last page.
+
+---
+
+## Troubleshooting
+
+- **Celery can't connect to Redis / "connection refused"** — make sure Redis is
+  actually running and listening on `localhost:6379`.
+- **Running Redis via WSL on Windows:** WSL shuts its VM down shortly after it goes
+  idle, which kills Redis mid-session. Keep one terminal open running
+  `wsl -d Ubuntu -- sleep infinity` to pin the VM alive while you work, or run
+  Redis via Docker instead.
+- **Postgres auth error on `alembic upgrade head`** — the password in `DATABASE_URL`
+  doesn't match your Postgres user. Fix it in `.env`.
+
 ---
 
 ## How the Requirements Map to the Code
@@ -204,4 +241,21 @@ written by the Celery worker, not the request.
 | Async access log (Celery+Redis) | [app/tasks.py](app/tasks.py), `.delay()` in router |
 | FastAPI / SQLAlchemy / Alembic | throughout + [alembic/](alembic/) |
 
-See [APPROACH.md](APPROACH.md) for every design decision and assumption.
+---
+
+## Key Design Decisions
+
+- **"Latest version per `review_id`"** is computed with a window function
+  (`ROW_NUMBER() OVER (PARTITION BY review_id ORDER BY created_at DESC, id DESC)`),
+  so every aggregation and listing only ever considers the newest edit of each review.
+- **Cursor pagination is keyset-based** — the cursor encodes the last row's
+  `(created_at, id)` and the next page seeks past it. This stays correct even if
+  rows are inserted while paginating (unlike offset pagination).
+- **Access logging is fully decoupled** — the endpoint calls `log_access.delay(...)`
+  and returns immediately; the Celery worker writes the row out of band.
+- **LLM enrichment is computed on demand and persisted** — when a review's tone or
+  sentiment is null, it's inferred via Groq and written back, so it's only ever
+  computed once. If no API key is configured, a deterministic stars-based heuristic
+  is used so the app always runs.
+- **`total_reviews`** counts distinct logical reviews (latest versions), not raw
+  history rows.
